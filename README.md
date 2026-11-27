@@ -1,3 +1,57 @@
+# VivaSevillaEHMANO: VIctory on a GTX 1660
+
+A fork of [Belobug/VIctory-Belobug-AMD](https://github.com/Belobug/VIctory-Belobug-AMD), one of the
+forks of [VIctory](https://github.com/Marvisak/VIctory), a compatibility layer that runs an Xbox
+Series title natively on Windows from files the user supplies. The forks before it aim at an
+RX 7900 XTX and an RX 9070 XT; this one is being fitted to one small PC:
+
+| | |
+|---|---|
+| Graphics card | NVIDIA GeForce GTX 1660, 6 GB |
+| Processor | Intel Core i3-8350K, 4 cores and 4 threads |
+| Memory | 24 GB |
+| System | Windows 11 |
+
+**The goal: 13 fps in the world on that PC.**
+
+**This repository contains no game files, code or assets.** You need your own copy of the game. It
+is not affiliated with or endorsed by the game's developer or publisher.
+
+## Where it stands on that PC (2026-11-27)
+
+- It builds and binds the title with no import missing, and the first screens (1 to 11 draws a
+  frame) run at 30 fps.
+- With `VICTORY_CARD_AWAKE=1`, which `scripts\play.ps1` sets, the driver took the device away
+  (`0x887A0006`, `nvlddmkm` event 153 in the system log) in three runs out of three, after 3 to
+  14 minutes, each time with none of the layer's lists on the card. Without it
+  (`scripts\play-min.ps1`) the one run so far stayed up for 63 minutes, 59 of them at the first
+  screens and the last 3 in the world, until it was closed by hand. One run is not a proof.
+- In the world that run drew 0.8 to 2.2 fps (450 to 1,300 ms a frame, 300 to 4,400 draws) with
+  nothing made ahead of it: shaders were translated and pipelines made while it ran, 40 to 200
+  pipelines waited to be made at any time, and 80 to 1,600 draws a frame were dropped for want
+  of one. `victory shaders` and `victory warm` come before the next measurement.
+- An output smaller than 1920x1080 on the Series S profile ends the title (see
+  `scripts\play-min.ps1`).
+
+## How to run it on a PC like that
+
+```powershell
+git clone https://github.com/filzstiftlp/VivaSevillaEHMANO
+cd VivaSevillaEHMANO
+copy victory.example.toml victory.toml      # then set game_dir, outside this folder
+cargo build --locked --profile diag -p victory --features diagnostics
+scripts\play-min.ps1
+```
+
+`scripts\play-min.ps1` is `scripts\play.ps1 -Safe` with the title's Series S profile and smaller
+textures, and without what was added for an RX 7900 XTX alone; what it sets, and why, is at its
+top. Windows 11's Smart App Control refuses to run what `cargo` builds (`os error 4551`), so the
+build needs it off.
+
+Everything below is the fork this one starts from, as its authors wrote it.
+
+---
+
 # VIctory on an RX 7900 XTX
 
 A fork of [VIctory](https://github.com/Marvisak/VIctory), a compatibility layer
