@@ -29,7 +29,11 @@ is not affiliated with or endorsed by the game's developer or publisher.
 - In the world that run drew 0.8 to 2.2 fps (450 to 1,300 ms a frame, 300 to 4,400 draws) with
   nothing made ahead of it: shaders were translated and pipelines made while it ran, 40 to 200
   pipelines waited to be made at any time, and 80 to 1,600 draws a frame were dropped for want
-  of one. `victory shaders` and `victory warm` come before the next measurement.
+  of one.
+- Since then every shader is translated ahead (`victory shaders`: 25,694, and 195 unused ones
+  that do not translate). `victory warm` had nothing to make, no run having written its
+  pipelines down; `scripts\play-min.ps1` sets `VICTORY_PIPELINE_BOOK=1` from here on, so the
+  next run does and `victory warm --used` can follow it. No frame time since.
 - An output smaller than 1920x1080 on the Series S profile ends the title (see
   `scripts\play-min.ps1`).
 

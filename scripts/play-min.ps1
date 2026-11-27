@@ -10,6 +10,8 @@
 #                               rests (crates\victory-gpu\src\host\awake.rs). On a GTX 1660 the
 #                               driver took the device away (0x887A0006) after 3 to 14 minutes in
 #                               three runs out of three with it, and not in 63 minutes without it
+#   VICTORY_PIPELINE_BOOK=1     the pipelines a run creates are written down, for `victory warm --used`
+#                               to make them between runs instead of while playing
 # -Bare leaves out every switch of play.ps1 as well: the layer's own defaults, to find which switch
 # a failure on this card comes with. Ray tracing and FSR 4K stay off.
 param(
@@ -68,6 +70,10 @@ if (-not $Bare) {
 }
 # Which list a removed device stopped in (diagnostics builds).
 $settings.VICTORY_D3D12_DRED = 'light'
+# Every pipeline the title creates is written down, so that `victory warm --used` can make the ones
+# a run drew with between runs: on four threads each one made while playing takes seconds, and
+# the draws that wait for it are dropped meanwhile.
+$settings.VICTORY_PIPELINE_BOOK = '1'
 $settings.VICTORY_TEXTURE_MAX = "$TextureMax"
 $settings.VICTORY_TEXTURE_BUDGET_MB = "$TextureBudgetMb"
 if ($Output) { $settings.VICTORY_OUTPUT = $Output }
