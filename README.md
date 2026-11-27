@@ -37,7 +37,16 @@ is not affiliated with or endorsed by the game's developer or publisher.
   draws were dropped.
 - That run wrote its pipelines down (`VICTORY_PIPELINE_BOOK=1`, which `scripts\play-min.ps1`
   sets): 83,582 known, 2,133 drawn with. `victory warm --used` made those in 12 minutes (8 have
-  no host pipeline). No frame time since.
+  no host pipeline).
+- With those made ahead a third run, 18 minutes in the world, drew 2.7 fps for the most part and
+  10 at most: 5 to 6 in scenes of 1,000 to 1,900 draws, where the card was 80 to 86% busy, and
+  2.5 to 2.8 in scenes of about 5,000, where it was under half busy and stood idle 200 ms a
+  frame, so that the four CPU threads set the pace there. About 300 draws a frame were dropped
+  with no pipeline being made.
+- At the end of that run the card's own memory was full (4.8 of 5.0 GB) with 5.6 GB more in the
+  PC's. `scripts\play-min.ps1` now caps streamed textures at 256 px and leaves the layer's own
+  rule for the copies of textures in place of a fixed 2500 MB, and `scripts\low-detail.ps1`
+  lowers the title's own detail settings. Neither is measured yet.
 - An output smaller than 1920x1080 on the Series S profile ends the title (see
   `scripts\play-min.ps1`).
 
@@ -48,7 +57,10 @@ git clone https://github.com/filzstiftlp/VivaSevillaEHMANO
 cd VivaSevillaEHMANO
 copy victory.example.toml victory.toml      # then set game_dir, outside this folder
 cargo build --locked --profile diag -p victory --features diagnostics
-scripts\play-min.ps1
+target\diag\victory.exe shaders <game folder>\shaders.rpf   # once: every shader translated ahead
+scripts\play-min.ps1                        # play, then close the title
+scripts\low-detail.ps1                      # once, after a first run: the title's own detail, lowered
+target\diag\victory.exe warm --used         # after each run: the pipelines it drew with, made ahead
 ```
 
 `scripts\play-min.ps1` is `scripts\play.ps1 -Safe` with the title's Series S profile and smaller

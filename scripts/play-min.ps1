@@ -4,8 +4,13 @@
 #   scripts\play-min.ps1 -Exe <path>   another one
 # What differs from play.ps1 -Safe:
 #   --console series-s          the title's small profile: less memory, 1920x1080 output drawn at 1280x720
-#   VICTORY_TEXTURE_MAX         streamed textures capped at 512 px a side (the layer's own default: 1024)
-#   VICTORY_TEXTURE_BUDGET_MB   host copies of textures capped at 2500 MB (Windows gives this card 5.2 GB)
+#   VICTORY_TEXTURE_MAX         streamed textures capped at 256 px a side (the layer's own default: 1024,
+#                               and less only once the card's memory is nearly full)
+#   no VICTORY_TEXTURE_BUDGET_MB  the layer's own rule stays: no more host copies of textures once
+#                               nine tenths of the card's memory are in use. With a fixed 2500 MB
+#                               a 6 GB card filled (4.8 of 5.0 GB) and 5.6 GB more went to the PC's
+#   -Fast                       play.ps1's newer ways instead of -Safe's (VICTORY_THIN and the rest):
+#                               they want CPU threads to spare, so not on four; try it on twelve or more
 #   no VICTORY_CARD_AWAKE       it keeps an RX 7900 XTX's clocks up with a compute queue that never
 #                               rests (crates\victory-gpu\src\host\awake.rs). On a GTX 1660 the
 #                               driver took the device away (0x887A0006) after 3 to 14 minutes in
@@ -20,8 +25,10 @@ param(
     # FidelityFX, which Series S picks: its tables are for 1920x1080 only and it divides by zero
     # at +0x28f03e8 (crates\victory-loader\src\resolution.rs).
     [ValidateSet('', '1280x720', '1664x936', '1920x1080')][string]$Output = '',
-    [int]$TextureMax = 512,
-    [int]$TextureBudgetMb = 2500,
+    [int]$TextureMax = 256,
+    # 0: the layer's own rule (nine tenths of the card's memory). Otherwise a fixed limit, in MB.
+    [int]$TextureBudgetMb = 0,
+    [switch]$Fast,
     # Empty: the title's own choice. 6: its own upscaler. 7: FidelityFX.
     [ValidateSet('', '6', '7')][string]$Upscaler = '',
     [switch]$Bare,
@@ -64,8 +71,13 @@ if (-not $Bare) {
         VICTORY_JOIN_COPIES = '1'; VICTORY_INDIRECT_WINDOW = '1'; VICTORY_RELAY_COPY = '1'; VICTORY_CARD_STEPS = '2'
         VICTORY_INDIRECT_BATCH = '2'; VICTORY_MAP_THREADS = '1'; VICTORY_TITLE_PRIORITIES = '0'
         VICTORY_SHOW_AFTER = '1'; VICTORY_AMBIENT = '0.8'
+    }
+    if ($Fast) {
+        # play.ps1 without -Safe
+        $settings.VICTORY_THIN = '1'; $settings.VICTORY_JOIN_PARTS = '8'; $settings.VICTORY_UPLOAD_AHEAD = '1'
+    } else {
         # play.ps1 -Safe
-        VICTORY_UNDER_WIDE = '0'; VICTORY_LAND_ECHO = '0'
+        $settings.VICTORY_UNDER_WIDE = '0'; $settings.VICTORY_LAND_ECHO = '0'
     }
 }
 # Which list a removed device stopped in (diagnostics builds).
@@ -75,7 +87,7 @@ $settings.VICTORY_D3D12_DRED = 'light'
 # the draws that wait for it are dropped meanwhile.
 $settings.VICTORY_PIPELINE_BOOK = '1'
 $settings.VICTORY_TEXTURE_MAX = "$TextureMax"
-$settings.VICTORY_TEXTURE_BUDGET_MB = "$TextureBudgetMb"
+if ($TextureBudgetMb -gt 0) { $settings.VICTORY_TEXTURE_BUDGET_MB = "$TextureBudgetMb" }
 if ($Output) { $settings.VICTORY_OUTPUT = $Output }
 if ($Upscaler) { $settings.VICTORY_UPSCALER = $Upscaler }
 foreach ($k in $More.Keys) { $settings[$k] = $More[$k] }
