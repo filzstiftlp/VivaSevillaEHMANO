@@ -3,9 +3,10 @@
 # repository: run the title once, close it, then run this. The file as it was is kept beside it
 # (settings.xml.original), and -Restore puts it back.
 #   scripts\low-detail.ps1
-# Not measured yet. Set after a run on a GTX 1660 in which the card's own memory was full (4.8 of
-# 5.0 GB, and 5.6 GB more in the PC's) and scenes of 5,000 draws went at 2.7 fps with the card
-# half idle.
+# Set after a run on a GTX 1660 in which the card's own memory was full (4.8 of 5.0 GB, and
+# 5.6 GB more in the PC's) and scenes of 5,000 draws went at 2.7 fps with the card half idle.
+# One run with it since: the title kept the file, the draws a frame did not go down, and scenes
+# of 5,950 went at 2.8 to 3.0 fps. Which of these values it applies is not known.
 param([switch]$Restore)
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 # Where the title's storage is: VICTORY_DATA_DIR, else data_dir in victory.toml, else the default.

@@ -46,7 +46,11 @@ is not affiliated with or endorsed by the game's developer or publisher.
 - At the end of that run the card's own memory was full (4.8 of 5.0 GB) with 5.6 GB more in the
   PC's. `scripts\play-min.ps1` now caps streamed textures at 256 px and leaves the layer's own
   rule for the copies of textures in place of a fixed 2500 MB, and `scripts\low-detail.ps1`
-  lowers the title's own detail settings. Neither is measured yet.
+  lowers the title's own detail settings.
+- A fourth run with both, five minutes in the world: 2.8 to 3.0 fps in scenes of about 5,950
+  draws (the card 58 to 64% busy), 6.4 in one of 3,300. The card's own memory was as full
+  (4.7 of 5.0 GB) and 5.1 GB were still in the PC's: half a gigabyte less. The title kept the
+  lowered settings file, but the draws did not go down with it.
 - An output smaller than 1920x1080 on the Series S profile ends the title (see
   `scripts\play-min.ps1`).
 
