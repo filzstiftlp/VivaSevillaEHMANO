@@ -57,25 +57,39 @@ is not affiliated with or endorsed by the game's developer or publisher.
   So the CPU sets the pace in the world on this PC, not the card, and that setting is not kept.
 - `scripts\play-min.ps1` sets no frame limit now (`VICTORY_FRAME_INTERVAL_MS=0`): the first
   screens go at 60 a second with `-Safe`'s ways and at several hundred with `-Fast`.
-- `-Fast` (the title's list calls translated by threads of the layer's own, four here) ran
-  without a failure, but pipelines were being made all through its one run (87 to 105 waiting),
-  so its 1.6 to 6.1 fps say nothing yet. `-Port` (the renderer patches) has not been run.
+- `-Fast` (the title's list calls translated by threads of the layer's own, four here) changes
+  nothing on four CPU threads: 2.7 fps in scenes of about 5,000 draws with no pipeline being
+  made, against 2.8 without it, and the PC answers to nothing else meanwhile.
+- The release build (thin LTO, no diagnostics, warnings only) draws the first screens at over
+  1,100 a second, and the world as before: `scripts\play-min.ps1` runs it when it is built.
+- Where the time goes, measured thread by thread in the world: in scenes of 5,000 draws and
+  more, at 2 fps, the process keeps 1.9 of the 4 CPU threads busy and no thread of its own more
+  than a quarter of one, with the card 40 to 60% busy. Neither is what a frame waits for.
+- The PC's memory is nearly all in use there: 16.5 to 17.5 GB are the process's own and 1.2 to
+  1.6 GB of 24 are free. Standing still nothing is paged; moving, thousands of pages a second.
+- The renderer patches: constants, descriptors, guard and journal together end the title in its
+  own code (a read of nothing mapped, +0x2a8b830) six minutes in, at the first screens.
+  constants alone ran 46 minutes in the world: scenes of 4,000 to 5,000 draws took 321 ms a
+  frame instead of 405, still 3 fps. `scripts\play-min.ps1` sets it by default.
+- The 256 px cap on textures and `scripts\low-detail.ps1` are not used any more: neither gave a
+  frame, and with them faces were seen with textures stretched over them.
+- Indoors, without ray tracing, the air of a room is a brown veil with faces black against it.
+  `scripts\play-min.ps1` now sets `VICTORY_AMBIENT=1` and `VICTORY_AMBIENT_AIR=2`; not looked
+  at yet.
 
 ## What is left to try
 
-In this order, each with `victory warm --used` after a first run and a second run to measure:
-
-1. `scripts\play-min.ps1 -Fast` with its pipelines made ahead. In the forks before this one it
-   is what took the translating of the title's list calls off its own threads; four CPU threads
-   leave it little room, and a CPU with twelve or more should show what it does.
-2. `scripts\play-min.ps1 -Fast -Port`: the renderer patches, never run on an NVIDIA card.
-   `VICTORY_PORT_CBV` changes what the shaders are translated to, so `victory shaders` and
-   `victory warm --used` may have to be run again with it set.
-3. The draws dropped with no pipeline being made, about 250 to 300 a frame: theirs have no host
-   pipeline on this card, and the translator refuses two compute shaders. Eyes that are not
-   drawn may be among them.
-4. The card's memory: the title and the layer want about 10 GB between them, a 6 GB card gives
-   5, and the rest goes to the PC's.
+1. Which of descriptors, guard and journal ends the title: one at a time beside constants, ten
+   minutes at the first screens each.
+2. `-Port constants,cbv`: it takes the copies of the title's constant buffers away, and
+   changes what the shaders are translated to, so `victory shaders` and `victory warm --used`
+   may have to be run again with `VICTORY_PORT_CBV=1` set.
+3. What a frame waits for in the world, since it is neither the CPU nor the card.
+4. The PC's memory: with 24 GB there is nothing to spare for the title, the layer and the 5 GB
+   of the card's memory that live in it.
+5. The draws dropped with no pipeline being made, about 250 to 300 a frame: theirs have no host
+   pipeline on this card, and the translator refuses two compute shaders.
+6. On a CPU with twelve threads or more: `scripts\play-min.ps1 -Fast`.
 - An output smaller than 1920x1080 on the Series S profile ends the title (see
   `scripts\play-min.ps1`).
 
