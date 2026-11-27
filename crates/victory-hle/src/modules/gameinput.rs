@@ -1,6 +1,7 @@
 //! `gameinput.dll`: input devices from the host. Gamepads come from XInput
-//! (host slots 0-3); while none is connected, the keyboard drives one
-//! stand-in gamepad (`FALLBACK_BUTTONS`). The keyboard is a device of its own
+//! (host slots 0-3), and a DualShock 4, which XInput does not know, from its
+//! own reports while XInput has no pad in slot 0; while none is connected, the
+//! keyboard drives one stand-in gamepad (`FALLBACK_BUTTONS`). The keyboard is a device of its own
 //! too. A poll thread turns host state into readings (a new one per change)
 //! and runs device callbacks on connect and disconnect.
 #![allow(non_snake_case)]
@@ -1179,8 +1180,9 @@ mod host {
         empty_until: [Option<Instant>; PADS],
     }
 
-    impl Source for Host {
-        fn pad(&mut self, slot: usize) -> Option<PadState> {
+    impl Host {
+        /// The XInput pad in `slot`.
+        fn xinput(&mut self, slot: usize) -> Option<PadState> {
             if self.empty_until[slot].is_some_and(|until| Instant::now() < until) {
                 return None;
             }
@@ -1191,8 +1193,16 @@ mod host {
                 return None;
             }
             self.empty_until[slot] = None;
+            Some(convert(&state.Gamepad))
+        }
+    }
+
+    impl Source for Host {
+        fn pad(&mut self, slot: usize) -> Option<PadState> {
+            // A DualShock 4 is the first pad while XInput has none there.
+            let other = |slot: usize| if slot == 0 { ds4::state() } else { None };
             #[allow(unused_mut)]
-            let mut pad = convert(&state.Gamepad);
+            let mut pad = self.xinput(slot).or_else(|| other(slot))?;
             // The scripted keys (`VICTORY_KEYS`) also press the first
             // pad's buttons, by the stand-in pad's table: with a real pad
             // connected the stand-in is not there, and a title that listens
@@ -1242,6 +1252,207 @@ mod host {
             };
             // SAFETY: a valid vibration; an empty slot just fails.
             unsafe { XInputSetState(slot as u32, &speeds) };
+        }
+    }
+
+    /// A DualShock 4 as a pad: XInput does not know it, and with no other pad
+    /// the title was left with the keyboard's stand-in. A thread of ours reads
+    /// its input reports (a read waits for the next one) and keeps the last.
+    // shortcut: no rumble and no light bar (they are output reports), and the
+    // DualSense, whose reports are laid out otherwise, is not read.
+    mod ds4 {
+        use std::sync::{Mutex, Once};
+        use std::time::Duration;
+
+        use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
+            DIGCF_DEVICEINTERFACE, DIGCF_PRESENT, SP_DEVICE_INTERFACE_DATA, SetupDiDestroyDeviceInfoList,
+            SetupDiEnumDeviceInterfaces, SetupDiGetClassDevsW, SetupDiGetDeviceInterfaceDetailW,
+        };
+        use windows_sys::Win32::Devices::HumanInterfaceDevice::{
+            HIDD_ATTRIBUTES, HidD_GetAttributes, HidD_GetHidGuid,
+        };
+        use windows_sys::Win32::Foundation::{CloseHandle, GENERIC_READ, HANDLE, INVALID_HANDLE_VALUE};
+        use windows_sys::Win32::Storage::FileSystem::{
+            CreateFileW, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING, ReadFile,
+        };
+
+        use super::super::{
+            A, B, DOWN, LEFT, LEFT_SHOULDER, LEFT_STICK, MENU, PadState, RIGHT, RIGHT_SHOULDER, RIGHT_STICK, UP,
+            VIEW, X, Y,
+        };
+
+        const SONY: u16 = 0x054C;
+        /// The first model and the second.
+        const MODELS: [u16; 2] = [0x05C4, 0x09CC];
+
+        static LATEST: Mutex<Option<PadState>> = Mutex::new(None);
+
+        fn keep(state: Option<PadState>) {
+            *LATEST.lock().unwrap_or_else(|e| e.into_inner()) = state;
+        }
+
+        /// The pad's state, `None` while none is connected.
+        pub(super) fn state() -> Option<PadState> {
+            static STARTED: Once = Once::new();
+            STARTED.call_once(|| {
+                // Without the thread there is no such pad, as before.
+                let _ = std::thread::Builder::new().name("victory-ds4".into()).spawn(read);
+            });
+            *LATEST.lock().unwrap_or_else(|e| e.into_inner())
+        }
+
+        /// An input report as a console pad: over USB the report 0x01, over
+        /// Bluetooth 0x11 with the same fields two bytes on. Cross, circle,
+        /// square and triangle are A, B, X and Y; Options is Menu, and Share
+        /// and the touch pad's click are View.
+        pub(super) fn convert(report: &[u8]) -> Option<PadState> {
+            let at = match report.first()? {
+                0x01 => 1,
+                0x11 => 3,
+                _ => return None,
+            };
+            let f = report.get(at..at + 9)?;
+            let axis = |v: u8| ((f32::from(v) - 128.0) / 127.0).clamp(-1.0, 1.0);
+            let (hat, face, other) = (f[4] & 0x0F, f[4], f[5]);
+            let held = [
+                (face & 0x20 != 0, A),
+                (face & 0x40 != 0, B),
+                (face & 0x10 != 0, X),
+                (face & 0x80 != 0, Y),
+                (other & 0x01 != 0, LEFT_SHOULDER),
+                (other & 0x02 != 0, RIGHT_SHOULDER),
+                (other & 0x10 != 0, VIEW),
+                (other & 0x20 != 0, MENU),
+                (other & 0x40 != 0, LEFT_STICK),
+                (other & 0x80 != 0, RIGHT_STICK),
+                (f[6] & 0x02 != 0, VIEW),
+                // The directions as one value, clockwise from up; 8: none.
+                (matches!(hat, 7 | 0 | 1), UP),
+                (matches!(hat, 1..=3), RIGHT),
+                (matches!(hat, 3..=5), DOWN),
+                (matches!(hat, 5..=7), LEFT),
+            ];
+            Some(PadState {
+                buttons: held.iter().filter(|(on, _)| *on).fold(0, |all, (_, bit)| all | bit),
+                left_trigger: f32::from(f[7]) / 255.0,
+                right_trigger: f32::from(f[8]) / 255.0,
+                left_x: axis(f[0]),
+                // Its sticks count downwards, the console's upwards.
+                left_y: -axis(f[1]),
+                right_x: axis(f[2]),
+                right_y: -axis(f[3]),
+            })
+        }
+
+        fn read() {
+            loop {
+                let Some(pad) = open() else {
+                    std::thread::sleep(Duration::from_secs(1));
+                    continue;
+                };
+                // (A Bluetooth report is 547 bytes; a shorter buffer is refused.)
+                let mut report = [0u8; 1024];
+                loop {
+                    let mut got = 0u32;
+                    // SAFETY: an open handle, and room for the report.
+                    let read = unsafe {
+                        ReadFile(pad, report.as_mut_ptr(), report.len() as u32, &mut got, std::ptr::null_mut())
+                    };
+                    if read == 0 {
+                        break; // unplugged
+                    }
+                    if let Some(state) = convert(&report[..got as usize]) {
+                        keep(Some(state));
+                    }
+                }
+                keep(None);
+                // SAFETY: the handle `open` gave.
+                unsafe { CloseHandle(pad) };
+            }
+        }
+
+        /// The first DualShock 4 among the HID devices there are, open to read.
+        fn open() -> Option<HANDLE> {
+            // SAFETY: a GUID is plain data; the call fills it.
+            let class = unsafe {
+                let mut class = std::mem::zeroed();
+                HidD_GetHidGuid(&mut class);
+                class
+            };
+            // SAFETY: a plain query; the set is destroyed below.
+            let set = unsafe {
+                SetupDiGetClassDevsW(&class, std::ptr::null(), std::ptr::null_mut(), DIGCF_PRESENT | DIGCF_DEVICEINTERFACE)
+            };
+            if set as isize == -1 {
+                return None;
+            }
+            let mut found = None;
+            for index in 0.. {
+                // SAFETY: plain data, its size said first.
+                let mut interface: SP_DEVICE_INTERFACE_DATA = unsafe { std::mem::zeroed() };
+                interface.cbSize = size_of::<SP_DEVICE_INTERFACE_DATA>() as u32;
+                // SAFETY: a live set and room for the interface.
+                if unsafe { SetupDiEnumDeviceInterfaces(set, std::ptr::null(), &class, index, &mut interface) } == 0 {
+                    break;
+                }
+                // The device's path: how long it is first, then into a buffer that
+                // begins with the size of the structure's fixed part (8 on 64 bits).
+                let mut need = 0u32;
+                // SAFETY: asks for the length only.
+                unsafe {
+                    SetupDiGetDeviceInterfaceDetailW(set, &interface, std::ptr::null_mut(), 0, &mut need, std::ptr::null_mut())
+                };
+                if need < 8 {
+                    continue;
+                }
+                let mut detail = vec![0u32; (need as usize).div_ceil(4) + 1];
+                detail[0] = 8;
+                // SAFETY: `need` bytes of room, aligned as the structure is.
+                let got = unsafe {
+                    SetupDiGetDeviceInterfaceDetailW(
+                        set,
+                        &interface,
+                        detail.as_mut_ptr().cast(),
+                        need,
+                        std::ptr::null_mut(),
+                        std::ptr::null_mut(),
+                    )
+                };
+                if got == 0 {
+                    continue;
+                }
+                // SAFETY: the path follows the size, ended by a zero; the handle is
+                // closed here or by `read`.
+                let handle = unsafe {
+                    let path = detail.as_ptr().cast::<u8>().add(4).cast::<u16>();
+                    CreateFileW(
+                        path,
+                        GENERIC_READ,
+                        FILE_SHARE_READ | FILE_SHARE_WRITE,
+                        std::ptr::null(),
+                        OPEN_EXISTING,
+                        0,
+                        std::ptr::null_mut(),
+                    )
+                };
+                if handle == INVALID_HANDLE_VALUE {
+                    continue; // a keyboard or a mouse: the system keeps those
+                }
+                // SAFETY: plain data, its size said first; an open handle.
+                let mut attributes: HIDD_ATTRIBUTES = unsafe { std::mem::zeroed() };
+                attributes.Size = size_of::<HIDD_ATTRIBUTES>() as u32;
+                // SAFETY: an open handle and room for the attributes.
+                let known = unsafe { HidD_GetAttributes(handle, &mut attributes) } as u8 != 0;
+                if known && attributes.VendorID == SONY && MODELS.contains(&attributes.ProductID) {
+                    found = Some(handle);
+                    break;
+                }
+                // SAFETY: the handle opened above.
+                unsafe { CloseHandle(handle) };
+            }
+            // SAFETY: the set made above.
+            unsafe { SetupDiDestroyDeviceInfoList(set) };
+            found
         }
     }
 
@@ -1317,6 +1528,30 @@ mod host {
             ),
             (1.0, -1.0, 1.0, 0.0)
         );
+    }
+
+    /// A DualShock 4's report: cross, Options and left on the directions,
+    /// the left stick up and to the left, the left trigger down.
+    #[test]
+    fn dualshock_reports_convert_to_console_pads() {
+        let fields = [0, 0, 128, 128, 0x26, 0x20, 0, 255, 0];
+        let over_usb = [&[0x01][..], &fields[..]].concat();
+        let over_bluetooth = [&[0x11, 0xC0, 0x00][..], &fields[..]].concat();
+        for report in [over_usb, over_bluetooth] {
+            let state = ds4::convert(&report).unwrap();
+            assert_eq!(state.buttons, A | MENU | LEFT);
+            assert_eq!(
+                (state.left_trigger, state.right_trigger, state.left_x, state.left_y, state.right_x),
+                (1.0, 0.0, -1.0, 1.0, 0.0)
+            );
+        }
+        // Up and right at once, triangle, Share and the touch pad's click.
+        let state = ds4::convert(&[0x01, 128, 128, 255, 255, 0x81, 0x10, 0x02, 0, 0]).unwrap();
+        assert_eq!(state.buttons, Y | VIEW | UP | RIGHT);
+        assert_eq!((state.right_x, state.right_y), (1.0, -1.0));
+        // Another report, or one cut short, is no pad's state.
+        assert_eq!(ds4::convert(&[0x05, 0, 0, 0, 0, 0, 0, 0, 0, 0]), None);
+        assert_eq!(ds4::convert(&[0x01, 0, 0]), None);
     }
 }
 

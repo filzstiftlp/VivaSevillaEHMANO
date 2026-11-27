@@ -74,8 +74,14 @@ is not affiliated with or endorsed by the game's developer or publisher.
 - The 256 px cap on textures and `scripts\low-detail.ps1` are not used any more: neither gave a
   frame, and with them faces were seen with textures stretched over them.
 - Indoors, without ray tracing, the air of a room is a brown veil with faces black against it.
-  `scripts\play-min.ps1` now sets `VICTORY_AMBIENT=1` and `VICTORY_AMBIENT_AIR=2`; not looked
-  at yet.
+  With the air bounded (`VICTORY_AMBIENT_AIR=2`) the veil goes and the walls are left dark and
+  red, which is worse. `scripts\play-min.ps1` now puts the same light everywhere instead
+  (`VICTORY_AMBIENT=constant:0.3`); how that looks has not been said yet.
+- A DualShock 4 is read as a pad of its own (`crates\victory-hle\src\modules\gameinput.rs`):
+  XInput does not know it, and the title was left with the keyboard. Its reports convert as
+  the test says, and the pad on this PC, over USB, opens and sends the report the reader
+  expects. It has not been seen to drive the title yet: the one run with it stayed at the first
+  screens. No rumble, no light bar, and no DualSense.
 
 ## What is left to try
 

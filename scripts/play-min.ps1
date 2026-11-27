@@ -53,9 +53,14 @@ param(
     # Without ray tracing the layer puts its own estimate of the light around in place of the
     # title's (VICTORY_AMBIENT: the share of it, 1 all; play.ps1 has 0.8), and can bound what the
     # air of a room scatters by a multiple of that light (VICTORY_AMBIENT_AIR; 0: as the title has
-    # it, a brown veil indoors with faces black against it). 2 is a first try, to be judged by eye.
+    # it, a brown veil indoors with faces black against it). Seen on a GTX 1660: with the air
+    # bounded at 2 the veil goes and the walls of a room are left dark and red, which is worse.
+    # -AmbientConstant puts the same light everywhere instead of the estimate
+    # (VICTORY_AMBIENT=constant:<level>; the air is then as the title has it): 0.3 is a first try,
+    # to be judged by eye, and 0 goes back to the estimate.
     [double]$Ambient = 1,
-    [double]$AmbientAir = 2,
+    [double]$AmbientAir = 0,
+    [double]$AmbientConstant = 0.3,
     # Empty: the title's own choice. 6: its own upscaler. 7: FidelityFX.
     [ValidateSet('', '6', '7')][string]$Upscaler = '',
     [switch]$Bare,
@@ -130,8 +135,14 @@ if ($TextureBudgetMb -gt 0) { $settings.VICTORY_TEXTURE_BUDGET_MB = "$TextureBud
 $settings.VICTORY_FRAME_INTERVAL_MS = $FrameIntervalMs.ToString([Globalization.CultureInfo]::InvariantCulture)
 foreach ($name in $Port) { $settings["VICTORY_PORT_$($name.ToUpperInvariant())"] = '1' }
 $invariant = [Globalization.CultureInfo]::InvariantCulture
-if ($Ambient -gt 0) { $settings.VICTORY_AMBIENT = $Ambient.ToString($invariant) } else { $settings.Remove('VICTORY_AMBIENT') }
-if ($AmbientAir -gt 0) { $settings.VICTORY_AMBIENT_AIR = $AmbientAir.ToString($invariant) }
+if ($AmbientConstant -gt 0) {
+    $settings.VICTORY_AMBIENT = 'constant:' + $AmbientConstant.ToString($invariant)
+} elseif ($Ambient -gt 0) {
+    $settings.VICTORY_AMBIENT = $Ambient.ToString($invariant)
+    if ($AmbientAir -gt 0) { $settings.VICTORY_AMBIENT_AIR = $AmbientAir.ToString($invariant) }
+} else {
+    $settings.Remove('VICTORY_AMBIENT')
+}
 if ($Output) { $settings.VICTORY_OUTPUT = $Output }
 if ($Upscaler) { $settings.VICTORY_UPSCALER = $Upscaler }
 foreach ($k in $More.Keys) { $settings[$k] = $More[$k] }
