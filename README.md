@@ -51,6 +51,31 @@ is not affiliated with or endorsed by the game's developer or publisher.
   draws (the card 58 to 64% busy), 6.4 in one of 3,300. The card's own memory was as full
   (4.7 of 5.0 GB) and 5.1 GB were still in the PC's: half a gigabyte less. The title kept the
   lowered settings file, but the draws did not go down with it.
+- A lower internal resolution did not help: with 1280x720 output and the title's own upscaler
+  (`-Output 1280x720 -Upscaler 6`) the card was 37 to 42% busy instead of 58 to 64%, and scenes
+  of about 4,400 draws still went at 2.6 to 2.9 fps over half an hour, with skin drawn black.
+  So the CPU sets the pace in the world on this PC, not the card, and that setting is not kept.
+- `scripts\play-min.ps1` sets no frame limit now (`VICTORY_FRAME_INTERVAL_MS=0`): the first
+  screens go at 60 a second with `-Safe`'s ways and at several hundred with `-Fast`.
+- `-Fast` (the title's list calls translated by threads of the layer's own, four here) ran
+  without a failure, but pipelines were being made all through its one run (87 to 105 waiting),
+  so its 1.6 to 6.1 fps say nothing yet. `-Port` (the renderer patches) has not been run.
+
+## What is left to try
+
+In this order, each with `victory warm --used` after a first run and a second run to measure:
+
+1. `scripts\play-min.ps1 -Fast` with its pipelines made ahead. In the forks before this one it
+   is what took the translating of the title's list calls off its own threads; four CPU threads
+   leave it little room, and a CPU with twelve or more should show what it does.
+2. `scripts\play-min.ps1 -Fast -Port`: the renderer patches, never run on an NVIDIA card.
+   `VICTORY_PORT_CBV` changes what the shaders are translated to, so `victory shaders` and
+   `victory warm --used` may have to be run again with it set.
+3. The draws dropped with no pipeline being made, about 250 to 300 a frame: theirs have no host
+   pipeline on this card, and the translator refuses two compute shaders. Eyes that are not
+   drawn may be among them.
+4. The card's memory: the title and the layer want about 10 GB between them, a 6 GB card gives
+   5, and the rest goes to the PC's.
 - An output smaller than 1920x1080 on the Series S profile ends the title (see
   `scripts\play-min.ps1`).
 
